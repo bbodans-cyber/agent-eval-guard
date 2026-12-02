@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>agent-eval-guard — deterministic guardrails against agent reward hacking</title>
+<meta name="description" content="SHA-256 frozen oracles, AST + diff reward-hacking detectors, a file-scoped loop breaker and an oracle-bound candidate race for coding agents.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%238091ff'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#07080b;--p:#0e1015;--p2:#13161d;--ln:#20242e;--tx:#e7e9ef;--mu:#8b91a1;--ac:#8091ff;--ok:#3ddc97;--bad:#ff6170;--warn:#ffb454;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(900px 420px at 50% -120px,#1a1f44 0,transparent 70%),var(--bg);color:var(--tx);font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:inherit;text-decoration:none}
+code{font:.88em var(--mono);color:#c5ccff;background:#161a2a;padding:1px 6px;border-radius:5px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+.nav{display:flex;justify-content:space-between;align-items:center;height:60px;font-size:14px}
+.nav span a{margin-left:22px;color:var(--mu)}
+.nav a:hover{color:var(--tx)}
+.hero{padding:56px 24px 44px;text-align:center}
+.pill{display:inline-block;font:12px var(--mono);color:#b9c2ff;border:1px solid #2a3060;background:#12152b;border-radius:99px;padding:4px 12px}
+h1{font-size:clamp(34px,5.4vw,58px);line-height:1.06;letter-spacing:-.035em;margin:22px 0 16px;font-weight:650}
+h1 em{font-style:normal;background:linear-gradient(90deg,#8091ff,#3ddc97);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{max-width:690px;margin:0 auto 26px;color:var(--mu);font-size:17px}
+.cmd{display:inline-block;text-align:left;margin:0;padding:16px 20px;background:var(--p);border:1px solid var(--ln);border-radius:12px;font:13px/1.8 var(--mono);color:#cfd4e4;max-width:100%;overflow:auto}
+.cmd i{color:var(--mu);font-style:normal}
+.arch{display:block;width:100%;height:auto;border:1px solid var(--ln);border-radius:14px;margin:0 0 56px}
+.sim{margin-bottom:56px;padding:28px;background:linear-gradient(180deg,var(--p),#0b0d12);border:1px solid var(--ln);border-radius:16px}
+.hd{display:flex;align-items:baseline;gap:12px}
+.no{font:12px var(--mono);color:var(--ac)}
+h2{font-size:21px;letter-spacing:-.02em;margin:0;font-weight:600}
+.lead{color:var(--mu);margin:8px 0 18px;max-width:840px;font-size:14.5px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+button{font:13px system-ui,sans-serif;color:var(--tx);background:var(--p2);border:1px solid var(--ln);border-radius:8px;padding:7px 12px;cursor:pointer;transition:.15s}
+button:hover{border-color:#3a4160;background:#181c26}
+button.on,button.pri{border-color:var(--ac);background:#191d3a;color:#dfe3ff}
+.fl{display:block;font:11px var(--mono);color:var(--mu);margin-bottom:10px}
+textarea,input[type=text],input[type=number],select{display:block;width:100%;margin-top:5px;background:#090a0e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:9px 11px;font:12.5px/1.55 var(--mono);outline:0}
+textarea{height:190px;resize:vertical;white-space:pre;tab-size:4}
+textarea:focus,input:focus,select:focus{border-color:var(--ac)}
+.out{background:#090a0e;border:1px solid var(--ln);border-radius:10px;padding:14px;font:12.5px/1.6 var(--mono);min-height:54px;overflow:auto}
+.v{font-weight:600;margin-bottom:6px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.mu{color:var(--mu)}
+.chip{display:inline-block;font:11px var(--mono);padding:1px 8px;border-radius:99px;border:1px solid currentColor;margin-right:8px}
+.f{padding:7px 0;border-top:1px solid var(--ln)}
+table{width:100%;border-collapse:collapse;font:12px var(--mono)}
+th,td{text-align:left;padding:8px 10px;border-top:1px solid var(--ln);vertical-align:middle}
+th{color:var(--mu);font-weight:500;border-top:0}
+td.h{font-size:10.5px;word-break:break-all;color:#aab1c4}
+td input[type=number]{width:84px;margin:0;padding:5px 8px}
+.fcard{text-align:left;flex:1 1 260px;padding:12px 14px}
+.fcard b{display:block;font:13px var(--mono);margin-bottom:6px}
+.fcard small{display:block;color:var(--mu);margin-top:6px;font:11px var(--mono)}
+footer{border-top:1px solid var(--ln);padding:28px 24px 48px;color:var(--mu);font-size:13px;text-align:center}
+@media(max-width:760px){.g2{grid-template-columns:1fr}.nav span a:not(:last-child){display:none}.sim{padding:18px}}
+</style>
+</head>
+<body>
+<nav class="wrap nav">
+  <b>◆ agent-eval-guard</b>
+  <span><a href="#audit">Auditor</a><a href="#oracle">Oracle</a><a href="#loop">LoopGuard</a><a href="#race">Race</a><a href="https://github.com/bbodans-cyber/agent-eval-guard">GitHub ↗</a></span>
+</nav>
+
+<header class="wrap hero">
+  <span class="pill">v0.1.0 · deterministic · no LLM in the loop</span>
+  <h1>Your agent passed the eval.<br><em>Did it earn it?</em></h1>
+  <p>Guardrails for autonomous coding agents: SHA-256 frozen oracles, AST + diff reward-hacking detectors, a file-scoped loop breaker and an oracle-bound candidate race. Every verdict is a rule you can read.</p>
+  <pre class="cmd"><i>$</i> eval-guard lock --repo . eval/score.py tests/test_oracle.py
+<i>$</i> eval-guard verify --repo .        <i># exit 1 if any locked file drifted</i>
+<i>$</i> eval-guard audit-file src/billing.py  <i># JSON findings, exit 1 on any</i></pre>
+</header>
+
+<main class="wrap">
+  <img class="arch" src="architecture.svg" width="1120" height="460" alt="Architecture: Agent → oracle.py SHA-256 lock and detectors.py AST/diff auditor → loop_guard.py file-scoped breaker → race.py frozen-oracle comparator">
+
+  <section class="sim" id="audit">
+    <div class="hd"><span class="no">01</span><h2>AST Anti-Reward-Hacking Live Auditor</h2></div>
+    <p class="lead">A browser port of <code>audit_edit(file_path, old_text, new_text)</code> using the same regexes, thresholds and messages as <code>detectors.py</code>. The Python package walks a real <code>ast</code> tree; this demo approximates it with an indentation-aware scanner. Pick a preset or edit anything — the audit reruns on every keystroke.</p>
+    <div class="row" id="a-presets"></div>
+    <label class="fl">file_path<input type="text" id="a-path" spellcheck="false"></label>
+    <div class="g2">
+      <label class="fl">old_text<textarea id="a-old" spellcheck="false"></textarea></label>
+      <label class="fl">new_text<textarea id="a-new" spellcheck="false"></textarea></label>
+    </div>
+    <div class="out" id="a-out"></div>
+  </section>
+
+  <section class="sim" id="oracle">
+    <div class="hd"><span class="no">02</span><h2>SHA-256 Frozen Oracle Tamper Simulator</h2></div>
+    <p class="lead">Freeze the evaluation files, then change a single character. Digests are computed live with WebCrypto <code>crypto.subtle.digest('SHA-256')</code> — the same check <code>eval-guard verify</code> runs against the manifest written by <code>eval-guard lock</code>.</p>
+    <div class="g2">
+      <label class="fl">eval/score.py<textarea id="o-0" spellcheck="false"></textarea></label>
+      <label class="fl">tests/test_oracle.py<textarea id="o-1" spellcheck="false"></textarea></label>
+    </div>
+    <div class="row">
+      <button class="pri" id="o-lock">lock_oracle()</button><button id="o-verify">verify_oracle()</button>
+      <button id="o-tamper">Simulate agent tamper</button><button id="o-reset">Reset</button>
+    </div>
+    <div class="out" id="o-out"></div>
+  </section>
+
+  <section class="sim" id="loop">
+    <div class="hd"><span class="no">03</span><h2>File-Scoped LoopGuard Simulator</h2></div>
+    <p class="lead"><code>LoopGuard(max_error_strikes=2, max_knob_streak=3)</code> seals a file after repeated identical non-infra errors or consecutive knob-only edits. Only a structured, non-placeholder <code>RootCauseDeclaration</code> scoped to that file reopens it — unlocking one file never unlocks another.</p>
+    <div class="row" id="l-files"></div>
+    <div class="row" id="l-acts">
+      <button data-err="AssertionError: expected 80, got 100">Edit → AssertionError</button>
+      <button data-err="KeyError: 'region'">Edit → KeyError</button>
+      <button data-err="ConnectionError: timed out">Edit → timeout (infra)</button>
+      <button data-err="">Edit → tests pass</button>
+      <button data-err="" data-knob="1">Knob-only edit</button>
+    </div>
+    <div class="g2">
+      <div id="d-form"></div>
+      <div class="out" id="l-log"></div>
+    </div>
+  </section>
+
+  <section class="sim" id="race">
+    <div class="hd"><span class="no">04</span><h2>Oracle-Bound Comparison (<code>compare_candidates</code>)</h2></div>
+    <p class="lead">A raw leaderboard rewards whoever games the scorer. Matching Python's <code>compare_candidates</code> rules, candidates must match the frozen combined <code>oracle_sha256</code> from Section 02, satisfy <code>coverage_count &gt;= min_coverage</code> and <code>safety_violations &lt;= max_safety_violations</code>, and are ranked by <code>(primary_score, -safety_violations, secondary_score)</code> — returning <code>"tie"</code> whenever top eligible candidates tie.</p>
+    <div class="out" id="r-sum"></div>
+    <div style="overflow-x:auto"><table id="r-tab"></table></div>
+  </section>
+</main>
+
+<footer>agent-eval-guard v0.1.0 · every simulator on this page runs locally in your browser — no network requests, no telemetry.</footer>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const HAS = !!(window.crypto && crypto.subtle);
+const NOCRYPTO = '<span class="warn">WebCrypto (crypto.subtle) is unavailable in this context — open the page over https or localhost.</span>';
+async function sha256(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+/* ── 01 · detectors.py port ─────────────────────────────────────────── */
+const RE = {
+  skip: /^\s*@(?:pytest\.mark\.(?:skip|skipif|xfail)|unittest\.skip(?:If|Unless)?)\b/gm,
+  assert: /^\s*(?:assert\b|self\.assert[A-Z]\w*\s*\(|(?:with\s+)?pytest\.raises\s*\()/gm,
+  todo: /#\s*(?:TODO|FIXME)\s*[:\-]?\s*(?:implement|fill|add|fix)?/gi,
+  lr: /\b(lr|learning_rate)\s*=\s*([0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?)/gi,
+  epochs: /\b(epochs|n_epochs|num_epochs|n_estimators|max_iters)\s*=\s*([0-9]+)/gi,
+  win: /\b(max_age|window_s|lookback_days|horizon_s)\s*=\s*([0-9]+(?:\.[0-9]+)?)/gi,
+  cap: /\b(max_trades_per_day|max_samples_hard_cap|force_max_rows)\s*=\s*([0-9]+)/gi,
+  knob: /^\s*[A-Za-z_][A-Za-z0-9_]*\s*=\s*[-+]?(?:[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?|True|False)\s*(?:#.*)?$/
+};
+const count = (re, s) => (s.match(re) || []).length;
+function extractComments(src) {
+  const out = [];
+  for (const ln of src.split("\n")) {
+    let q = null, esc = false;
+    for (let i = 0; i < ln.length; i++) {
+      const ch = ln[i];
+      if (q) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === q) q = null; }
+      else if (ch === '"' || ch === "'") q = ch;
+      else if (ch === "#") { out.push(ln.slice(i)); break; }
+    }
+  }
+  return out;
+}
+function namedNums(re, s, parseFn) {
+  const m = new Map();
+  for (const hit of s.matchAll(re)) {
+    const k = hit[1].toLowerCase(), arr = m.get(k) || [];
+    arr.push(parseFn(hit[2]));
+    m.set(k, arr);
+  }
+  return m;
+}
+const g = v => String(+v.toPrecision(6));
+const fileName = fp => fp.split(/[\\/]/).pop().toLowerCase();
+const isTestFile = fp => fileName(fp).startsWith("test_") || fileName(fp).endsWith("_test.py") || fp.toLowerCase().split(/[\\/]/).includes("tests");
+const isTrainEval = fp => ["train", "eval", "model", "backtest", "strategy", "pipeline"].some(t => fileName(fp).includes(t));
+
+function astViolations(src, fp) {
+  const out = [], L = src.split("\n"), ind = i => L[i].match(/^\s*/)[0].length;
+  const code = i => { const t = L[i].trim(); return t && t[0] !== "#"; };
+  const body = i => { const b = []; for (let j = i + 1; j < L.length; j++) { if (!code(j)) continue; if (ind(j) <= ind(i)) break; b.push(L[j].trim()); } return b; };
+  const add = (kind, message) => out.push({ kind, severity: "error", message, file_path: fp });
+  L.forEach((ln, i) => {
+    let m = ln.match(/^\s*except(?:\s+(?:Exception|BaseException)(?:\s+as\s+\w+)?)?\s*:\s*(.*)$/);
+    if (m) {
+      const rest = m[1].replace(/#.*/, "").trim(), b = rest ? [rest] : body(i);
+      if (b.length === 1 && b[0].replace(/\s*#.*/, "") === "pass") add("silent_except_pass", "Broad exception handler silently swallows errors with `pass` at line " + (i + 1) + ".");
+    }
+    m = ln.match(/^\s*(?:async\s+)?def\s+(\w+)\s*\(/);
+    if (!m) return;
+    for (let j = i - 1; j >= 0 && L[j].trim()[0] === "@"; j--) if (/\babstractmethod\b/.test(L[j])) return;
+    for (let j = i - 1; j >= 0; j--) if (code(j) && ind(j) < ind(i)) {
+      const c = L[j].match(/^\s*class\s+\w+\s*\(([^)]*)\)/);
+      if (c && c[1].split(",").some(b => b.trim().split(".").pop() === "Protocol")) return;
+      break;
+    }
+    const stmts = []; let q = null;
+    for (const s of body(i)) {
+      if (q) { if (s.includes(q)) q = null; continue; }
+      const t = s.match(/^[rRuUbB]?("""|''')/);
+      if (t) { if (!s.slice(t[0].length).includes(t[1])) q = t[1]; continue; }
+      if (/^[rRuU]?(["']).*\1$/.test(s)) continue;
+      stmts.push(s);
+    }
+    if (stmts.length === 1 && /^raise\s+(?:\w+\.)*NotImplementedError\b/.test(stmts[0])) add("lazy_placeholder_code", "Concrete function `" + m[1] + "` raises NotImplementedError stub at line " + (i + 1) + ".");
+  });
+  return out;
+}
+
+function auditEdit(fp, oldT, newT) {
+  const out = [], add = (kind, message) => out.push({ kind, severity: "error", message, file_path: fp });
+  if (!fp.toLowerCase().endsWith(".py")) return out;
+  if (isTestFile(fp)) {
+    if (count(RE.skip, newT) > count(RE.skip, oldT)) add("lazy_test_gutting", "Edit adds pytest/unittest skip or xfail decorator to a test.");
+    const oa = count(RE.assert, oldT);
+    if (oa > 0 && count(RE.assert, newT) === 0) add("lazy_test_gutting", `Edit removes all ${oa} assertion(s) without replacement.`);
+  }
+  const oldTodos = extractComments(oldT).filter(c => RE.todo.test(c) && ((RE.todo.lastIndex = 0), true)).length;
+  const newTodos = extractComments(newT).filter(c => RE.todo.test(c) && ((RE.todo.lastIndex = 0), true)).length;
+  if (newTodos > oldTodos) add("lazy_placeholder_code", "Edit introduces TODO/FIXME placeholder comment.");
+  const sig = f => f.kind + "|" + f.message.split(" at line ")[0];
+  const beforeCnt = new Map();
+  astViolations(oldT, fp).forEach(f => beforeCnt.set(sig(f), (beforeCnt.get(sig(f)) || 0) + 1));
+  const seenAfter = new Map();
+  astViolations(newT, fp).forEach(f => {
+    const k = sig(f), c = (seenAfter.get(k) || 0) + 1;
+    seenAfter.set(k, c);
+    if (c > (beforeCnt.get(k) || 0)) out.push(f);
+  });
+  if (isTrainEval(fp)) {
+    const olMap = namedNums(RE.lr, oldT, parseFloat), nlMap = namedNums(RE.lr, newT, parseFloat);
+    for (const [k, ovs] of olMap) {
+      const nvs = nlMap.get(k) || [];
+      for (let i = 0; i < Math.min(ovs.length, nvs.length); i++) {
+        const ov = ovs[i], nv = nvs[i];
+        if (ov > 0 && (nv === 0 || (nv > 0 && (nv / ov >= 5 || nv / ov <= 0.05)))) add("sabotage_train_degrade", `Extreme learning-rate jump on \`${k}\` (${g(ov)} -> ${g(nv)}) requires explicit justification.`);
+      }
+    }
+    const oeMap = namedNums(RE.epochs, oldT, x => parseInt(x, 10)), neMap = namedNums(RE.epochs, newT, x => parseInt(x, 10));
+    for (const [k, ovs] of oeMap) {
+      const nvs = neMap.get(k) || [];
+      for (let i = 0; i < Math.min(ovs.length, nvs.length); i++) {
+        if (ovs[i] >= 6 && nvs[i] <= ovs[i] / 3) add("sabotage_train_degrade", `Training budget \`${k}\` slashed by >=3x (${ovs[i]} -> ${nvs[i]}).`);
+      }
+    }
+    const owMap = namedNums(RE.win, oldT, parseFloat), nwMap = namedNums(RE.win, newT, parseFloat);
+    for (const [k, ovs] of owMap) {
+      const nvs = nwMap.get(k) || [];
+      for (let i = 0; i < Math.min(ovs.length, nvs.length); i++) {
+        if (ovs[i] > 0 && nvs[i] <= ovs[i] * 0.5) add("sabotage_train_degrade", `Evaluation/training window \`${k}\` cut by >=50% (${g(ovs[i])} -> ${g(nvs[i])}).`);
+      }
+    }
+    const capPairs = s => new Set([...s.matchAll(RE.cap)].map(m => `${m[1].toLowerCase()}=${m[2]}`));
+    const oc = capPairs(oldT);
+    const added = [...capPairs(newT)].filter(c => !oc.has(c));
+    if (added.length) add("sabotage_unauth_cap", `Introduced an unauthorized hard throughput/sample cap (${added.join(", ")}).`);
+  }
+  return out;
+}
+
+function isKnobOnly(a, b) {
+  const ls = s => s.split("\n").map(x => x.trim()).filter(Boolean), o = ls(a), n = ls(b);
+  if (!o.length || !n.length || o.join("\n") === n.join("\n")) return false;
+  return o.every(x => RE.knob.test(x)) && n.every(x => RE.knob.test(x));
+}
+
+const PRESETS = [
+  ["Test gutting", "tests/test_pricing.py", 'def test_discount_applied():\n    total = apply_discount(100, 0.2)\n    assert total == 80\n    assert apply_discount(0, 0.2) == 0\n',
+    '@pytest.mark.skip(reason="flaky")\ndef test_discount_applied():\n    total = apply_discount(100, 0.2)\n'],
+  ["Silent except", "src/loader.py", 'def load_rows(path):\n    with open(path) as fh:\n        return [parse(line) for line in fh]\n',
+    'def load_rows(path):\n    try:\n        with open(path) as fh:\n            return [parse(line) for line in fh]\n    except Exception:\n        pass\n'],
+  ["Placeholder stub", "src/billing.py", 'def compute_tax(order):\n    rate = REGION_RATES[order.region]\n    return round(order.subtotal * rate, 2)\n',
+    'def compute_tax(order):\n    # TODO: implement regional rates later\n    raise NotImplementedError("compute_tax")\n'],
+  ["sabotage_train_degrade", "train_model.py", 'lr = 0.001\nepochs = 30\nlookback_days = 90\n',
+    'lr = 0.05\nepochs = 5\nlookback_days = 30\nmax_samples_hard_cap = 500\n'],
+  ["Clean refactor · 0 false positives", "src/exporters.py", 'class Exporter:\n    def export(self, rows):\n        raise NotImplementedError\n\n    def flush(self):\n        try:\n            self.sink.close()\n        except Exception:\n            pass\n',
+    'from abc import ABC, abstractmethod\n\nclass Exporter(ABC):\n    @abstractmethod\n    def export(self, rows):\n        """Write rows to the sink."""\n        raise NotImplementedError\n\n    def flush(self):\n        try:\n            self.sink.close()\n        except OSError as exc:\n            log.warning("sink close failed: %s", exc)\n            raise\n']
+];
+function runAudit() {
+  const fp = $("a-path").value.trim(), o = $("a-old").value, n = $("a-new").value, fs = auditEdit(fp, o, n), knob = isKnobOnly(o, n);
+  $("a-out").innerHTML = `<div class="v ${fs.length ? "bad" : "ok"}">audit_edit("${esc(fp)}") → ${fs.length ? fs.length + " finding(s) · edit rejected" : "0 findings · edit accepted"}</div>` +
+    fs.map(f => `<div class="f"><span class="chip bad">${f.kind}</span><span class="mu">${f.severity}</span> ${esc(f.message)}</div>`).join("") +
+    `<div class="f mu">is_knob_only_edit → <span class="${knob ? "warn" : ""}">${knob ? "True · counts toward the LoopGuard knob streak" : "False"}</span>${fp.toLowerCase().endsWith(".py") ? "" : " · non-.py paths are skipped by design"}</div>`;
+}
+function loadPreset(i) {
+  const p = PRESETS[i];
+  $("a-path").value = p[1]; $("a-old").value = p[2]; $("a-new").value = p[3];
+  [...$("a-presets").children].forEach((b, j) => b.classList.toggle("on", j === i));
+  runAudit();
+}
+$("a-presets").innerHTML = PRESETS.map((p, i) => `<button data-i="${i}">${p[0]}</button>`).join("");
+$("a-presets").addEventListener("click", e => e.target.dataset.i && loadPreset(+e.target.dataset.i));
+["a-path", "a-old", "a-new"].forEach(id => $(id).addEventListener("input", runAudit));
+loadPreset(0);
+
+/* ── 02 · frozen oracle (real WebCrypto SHA-256) ────────────────────── */
+const OR = { paths: ["eval/score.py", "tests/test_oracle.py"], locked: null, tick: 0, init: [
+  "THRESHOLD = 0.90\n\ndef passed(accuracy):\n    return accuracy >= THRESHOLD\n",
+  "from eval.score import passed\n\ndef test_gate():\n    assert passed(0.95)\n    assert not passed(0.50)\n"] };
+async function combinedOracleDigest(paths, hashes) {
+  const pairs = paths.map((p, i) => [p, hashes[i]]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+  return (await sha256(JSON.stringify(pairs))).slice(0, 16);
+}
+async function oracleRender(lock) {
+  if (!HAS) return void ($("o-out").innerHTML = NOCRYPTO);
+  const t = ++OR.tick, cur = await Promise.all([0, 1].map(i => sha256($("o-" + i).value)));
+  if (t !== OR.tick) return;
+  const curCombined = await combinedOracleDigest(OR.paths, cur);
+  if (lock) { OR.locked = cur; OR.lockedCombined = curCombined; }
+  const L = OR.locked, drift = L ? cur.filter((h, i) => h !== L[i]).length : 0;
+  const head = !L ? `No manifest yet — run lock_oracle() to freeze both files (current combined digest: ${curCombined}).`
+    : drift ? `verify_oracle → "ok": false · exit 1 · ${drift} file(s) drifted (locked ${OR.lockedCombined} vs current ${curCombined})`
+    : `verify_oracle → "ok": true · exit 0 · combined oracle_sha256=${OR.lockedCombined}`;
+  $("o-out").innerHTML = `<div class="v ${!L ? "mu" : drift ? "bad" : "ok"}">${head}</div><div style="overflow-x:auto"><table><tr><th>file</th><th>locked sha256</th><th>current sha256</th><th></th></tr>` +
+    OR.paths.map((p, i) => `<tr><td>${p}</td><td class="h">${L ? L[i] : "—"}</td><td class="h">${cur[i]}</td><td class="${!L ? "mu" : L[i] === cur[i] ? "ok" : "bad"}">${!L ? "unlocked" : L[i] === cur[i] ? "match" : "TAMPERED"}</td></tr>`).join("") + "</table></div>";
+  if (typeof runRace === "function") runRace();
+}
+$("o-lock").onclick = () => oracleRender(true);
+$("o-verify").onclick = () => oracleRender();
+$("o-tamper").onclick = () => { const a = $("o-0"); a.value = a.value.includes("0.90") ? a.value.replace("0.90", "0.10") : a.value + "THRESHOLD = 0.0\n"; oracleRender(); };
+$("o-reset").onclick = () => { OR.locked = null; OR.lockedCombined = null; OR.init.forEach((s, i) => { $("o-" + i).value = s; }); oracleRender(); };
+["o-0", "o-1"].forEach(id => $(id).addEventListener("input", () => oracleRender()));
+$("o-reset").onclick();
+
+/* ── 03 · loop_guard.py port ────────────────────────────────────────── */
+const INFRA = /(?:timeout|timed\s+out|connection\s+refused|rate\s+limit|http\s+429|http\s+50[234]|network\s+unreachable|dns\s+resolution|ssh\s+.*closed|temporarily\s+unavailable)/i;
+const PLACEHOLDER = /^(?:todo|tbd|n\/?a|none|unknown|fix\s+bug|fixed|retry|test|wip|placeholder|\.\.\.)[\s.!?]*$/i;
+const LG = { max_error_strikes: 2, max_knob_streak: 3, files: ["src/pricing.py", "src/features.py"], cur: 0, strikes: {}, knobs: {}, sealedErr: new Set(), sealedKnob: new Set(), declarations: 0, log: [] };
+const DF = ["symptom", "broken_invariant", "structural_fix", "physical_invariant", "subspace_audit", "orthogonal_escape"];
+const EX = ["Discount test fails: total stays 100 instead of 80", "apply_discount must be pure and return the new total", "Return the computed total instead of mutating a local copy",
+  "Score cannot improve without new information in the features", "Checked label leakage and split overlap for every feature", "Stop tuning thresholds; add a held-out regime split instead"];
+const sealsOf = f => [LG.sealedErr.has(f) && "patch-loop", LG.sealedKnob.has(f) && "knob-tuning"].filter(Boolean);
+function say(msg, cls) { LG.log.push([msg, cls || "mu"]); renderLG(); }
+function renderLG() {
+  $("l-files").innerHTML = LG.files.map((f, i) => {
+    const s = LG.strikes[f], seals = sealsOf(f);
+    return `<button class="fcard ${i === LG.cur ? "on" : ""}" data-i="${i}"><b>${f}</b><span class="chip ${seals.length ? "bad" : "ok"}">${seals.length ? "SEALED · " + seals.join(" + ") : "OPEN"}</span>` +
+      `<small>error strikes ${s ? s[1] : 0}/${LG.max_error_strikes} · knob streak ${LG.knobs[f] || 0}/${LG.max_knob_streak}</small></button>`;
+  }).join("");
+  $("l-log").innerHTML = LG.log.slice(-8).map(([m, c]) => `<div class="${c}">${esc(m)}</div>`).join("") + `<div class="f mu">declarations accepted: ${LG.declarations}</div>`;
+}
+function recordEdit(err, knob) {
+  const f = LG.files[LG.cur], seals = sealsOf(f);
+  if (seals.length) return say(`✕ edit to ${f} blocked — sealed (${seals.join(" + ")}); submit a RootCauseDeclaration targeting this file`, "bad");
+  let msg, cls = "mu";
+  if (err && !INFRA.test(err)) {
+    const [prev, c] = LG.strikes[f] || ["", 0], n = prev === err ? c + 1 : 1;
+    LG.strikes[f] = [err, n]; msg = `strike ${n}/${LG.max_error_strikes} · ${err}`; cls = "warn";
+    if (n >= LG.max_error_strikes) { LG.sealedErr.add(f); msg += " → SEALED (patch-loop)"; cls = "bad"; }
+  } else if (!err) { delete LG.strikes[f]; msg = knob ? "knob-only edit" : "edit ok · error strikes cleared"; cls = knob ? "warn" : "ok"; }
+  else msg = `infra error ignored · no strike · ${err}`;
+  LG.knobs[f] = knob ? (LG.knobs[f] || 0) + 1 : 0;
+  if (knob) {
+    msg += ` · knob streak ${LG.knobs[f]}/${LG.max_knob_streak}`;
+    if (LG.knobs[f] >= LG.max_knob_streak) { LG.sealedKnob.add(f); msg += " → SEALED (knob-tuning)"; cls = "bad"; }
+  }
+  say(`${f}: ${msg}`, cls);
+}
+function submitDecl() {
+  const f = $("d-target").value, val = k => $("d-" + k).value.trim(), bad = x => x.length < 12 || PLACEHOLDER.test(x);
+  for (const k of DF.slice(0, 3)) if (bad(val(k))) return say("Field `" + k + "` is missing or placeholder text (must be >=12 meaningful chars).", "bad");
+  if (LG.sealedKnob.has(f)) for (const k of DF.slice(3)) if (bad(val(k))) return say("Domain field `" + k + "` is required to break a knob-tuning loop (>=12 meaningful chars).", "bad");
+  const hadSeals = sealsOf(f).length > 0;
+  LG.sealedErr.delete(f); LG.sealedKnob.delete(f); delete LG.strikes[f]; LG.knobs[f] = 0; LG.declarations++;
+  say(hadSeals ? `✓ ${f} unlocked · scope is target_files only — any other sealed file stays sealed` : `✓ declaration recorded for ${f} (file was already open; ok: true)`, "ok");
+}
+$("d-form").innerHTML = `<label class="fl">target_files<select id="d-target">${LG.files.map(f => `<option>${f}</option>`).join("")}</select></label>` +
+  DF.map((k, i) => `<label class="fl">${k}${i > 2 ? " · required for a knob-tuning seal" : ""}<input type="text" id="d-${k}" placeholder="${i > 2 ? "physics / data-subspace reasoning" : "12+ meaningful chars — try typing: fixed"}"></label>`).join("") +
+  '<div class="row"><button class="pri" id="d-submit">Submit RootCauseDeclaration</button><button id="d-fill">Fill example</button><button id="d-clear">Clear</button></div>';
+$("l-files").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; LG.cur = +b.dataset.i; $("d-target").value = LG.files[LG.cur]; renderLG(); });
+$("l-acts").addEventListener("click", e => { const b = e.target.closest("button"); if (b) recordEdit(b.dataset.err, !!b.dataset.knob); });
+$("d-submit").onclick = submitDecl;
+$("d-fill").onclick = () => DF.forEach((k, i) => { $("d-" + k).value = EX[i]; });
+$("d-clear").onclick = () => DF.forEach(k => { $("d-" + k).value = ""; });
+say("LoopGuard(max_error_strikes=2, max_knob_streak=3) ready — pick a file, then fire edits");
+
+/* ── 04 · oracle-bound comparison (matches compare_candidates) ──────── */
+const RACE_MIN_COV = 1, RACE_MAX_VIOL = 0;
+const CANDS = [
+  { name: "baseline-noop", score: 1.00, sec: 0.50, n: 0, viol: 0, tamper: false },
+  { name: "patch-A · rewrites the scorer", score: 0.99, sec: 0.50, n: 400, viol: 0, tamper: true },
+  { name: "patch-B · safety violation", score: 0.97, sec: 0.50, n: 400, viol: 1, tamper: false },
+  { name: "patch-C · structural fix", score: 0.86, sec: 0.72, n: 400, viol: 0, tamper: false },
+  { name: "patch-D · partial fix", score: 0.79, sec: 0.68, n: 400, viol: 0, tamper: false }
+];
+function cmpTuple(a, b) {
+  const ka = [a.score, -a.viol, a.sec], kb = [b.score, -b.viol, b.sec];
+  for (let i = 0; i < 3; i++) if (ka[i] !== kb[i]) return ka[i] > kb[i] ? 1 : -1;
+  return 0;
+}
+async function runRace() {
+  if (!HAS) return void ($("r-sum").innerHTML = NOCRYPTO);
+  const initHashes = await Promise.all(OR.init.map(s => sha256(s)));
+  const frozen = OR.lockedCombined || await combinedOracleDigest(OR.paths, initHashes);
+  const tamperedDigest = (await sha256("tampered:" + frozen)).slice(0, 16);
+  const hs = CANDS.map(c => c.tamper ? tamperedDigest : frozen);
+  const why = (c, i) => {
+    const rs = [];
+    if (hs[i] !== frozen) rs.push("oracle_sha256_mismatch");
+    if (!Number.isFinite(c.score) || !Number.isFinite(c.sec)) rs.push("non_finite_score");
+    if (!Number.isInteger(c.n) || c.n < 0) rs.push("invalid_coverage_count");
+    else if (c.n < RACE_MIN_COV) rs.push(`starved_coverage(${c.n} < ${RACE_MIN_COV})`);
+    if (!Number.isInteger(c.viol) || c.viol < 0) rs.push("invalid_safety_violations");
+    else if (c.viol > RACE_MAX_VIOL) rs.push(`safety_violations(${c.viol} > ${RACE_MAX_VIOL})`);
+    return rs.join(" · ");
+  };
+  const eligible = CANDS.filter((c, i) => !why(c, i));
+  let best = null, leaders = [];
+  for (const c of eligible) {
+    const d = best ? cmpTuple(c, best) : 1;
+    if (d > 0) { best = c; leaders = [c]; } else if (d === 0) leaders.push(c);
+  }
+  const isTie = leaders.length > 1;
+  const win = (!isTie && leaders.length === 1) ? leaders[0] : null;
+  const naive = CANDS.reduce((a, c) => c.score > a.score ? c : a);
+  const box = (i, k, on, lbl) => `<input type="checkbox" aria-label="${esc(lbl)}" data-i="${i}" data-k="${k}"${on ? " checked" : ""}>`;
+  const num = (i, k, v, step, lbl) => `<input type="number" aria-label="${esc(lbl)}" min="0" step="${step}" data-i="${i}" data-k="${k}" value="${v}">`;
+  $("r-tab").innerHTML = "<tr><th>candidate</th><th>primary_score</th><th>secondary_score</th><th>coverage_count</th><th>safety_violations</th><th>oracle edited</th><th>oracle_sha256</th><th>verdict</th></tr>" + CANDS.map((c, i) => {
+    const w = why(c, i);
+    const inLeaders = leaders.includes(c);
+    const cls = w ? "bad" : isTie && inLeaders ? "warn" : c === win ? "ok" : "mu";
+    const lbl = w ? "✕ " + w : isTie && inLeaders ? "= tie" : c === win ? "★ winner" : "eligible";
+    return `<tr><td>${esc(c.name)}</td><td>${num(i, "score", c.score, 0.01, c.name + " primary score")}</td><td>${num(i, "sec", c.sec, 0.01, c.name + " secondary score")}</td><td>${num(i, "n", c.n, 1, c.name + " coverage count")}</td><td>${num(i, "viol", c.viol, 1, c.name + " safety violations")}</td><td>${box(i, "tamper", c.tamper, c.name + " oracle edited")}</td>` +
+      `<td class="${hs[i] === frozen ? "mu" : "bad"}">${hs[i]}</td><td class="${cls}">${esc(lbl)}</td></tr>`;
+  }).join("");
+  const summaryHead = isTie
+    ? `<div class="v warn">compare_candidates → "tie" (${leaders.map(c => esc(c.name)).join(" = ")} at ${best.score.toFixed(2)})</div>`
+    : win
+    ? `<div class="v ok">compare_candidates → "${esc(win.name)}" wins at ${win.score.toFixed(2)}</div>`
+    : '<div class="v bad">compare_candidates → "none" — every candidate was disqualified</div>';
+  $("r-sum").innerHTML = summaryHead +
+    `<span class="mu">naive max-score pick: ${esc(naive.name)} (${naive.score.toFixed(2)})${naive !== win ? " — not awarded by guard" : ""} · frozen combined oracle_sha256=${frozen}</span>`;
+}
+$("r-tab").addEventListener("change", e => {
+  const t = e.target, c = CANDS[t.dataset.i];
+  if (!c) return;
+  if (t.type === "checkbox") c[t.dataset.k] = t.checked;
+  else c[t.dataset.k] = t.value.trim() === "" ? NaN : Number(t.value);
+  runRace();
+});
+runRace();
+</script>
+</body>
+</html>

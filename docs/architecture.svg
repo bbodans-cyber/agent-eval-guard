@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 460" role="img" aria-labelledby="t d">
+  <title id="t">agent-eval-guard architecture</title>
+  <desc id="d">Agent output passes the oracle.py SHA-256 lock and the detectors.py AST/diff auditor, then the loop_guard.py file-scoped breaker, then the race.py frozen-oracle comparator.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0c0e16"/><stop offset="1" stop-color="#07080b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="0%" r="75%">
+      <stop offset="0" stop-color="#8091ff" stop-opacity=".16"/><stop offset="1" stop-color="#8091ff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M28 0H0V28" fill="none" stroke="#141823" stroke-width="1"/>
+    </pattern>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#8091ff"/>
+    </marker>
+    <style>
+      text{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;fill:#e7e9ef}
+      .m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+      .box{fill:#0f1118;stroke:#262b38}
+      .tag{font-size:10px;letter-spacing:1.4px;font-weight:600}
+      .ttl{font-size:16px;font-weight:600}
+      .sub{font-size:12.5px;fill:#c9cede}
+      .det{font-size:10.5px;fill:#8b91a1}
+      .edge{fill:none;stroke:#8091ff;stroke-width:1.6;marker-end:url(#arr)}
+      .chip{fill:#12151e;stroke:#2a3040}
+      .ct{font-size:11px;fill:#ffb3ba;text-anchor:middle}
+    </style>
+  </defs>
+
+  <rect width="1120" height="460" rx="14" fill="url(#bg)"/>
+  <rect width="1120" height="460" rx="14" fill="url(#grid)"/>
+  <rect width="1120" height="460" rx="14" fill="url(#glow)"/>
+
+  <text x="40" y="44" font-size="17" font-weight="600">agent-eval-guard · architecture</text>
+  <text x="40" y="64" font-size="12" fill="#8b91a1">Agent → SHA-256 lock + AST/diff audit → file-scoped breaker → frozen-oracle comparator</text>
+  <text x="1080" y="44" class="m" font-size="11" fill="#3ddc97" text-anchor="end">deterministic · no LLM in the loop</text>
+
+  <path class="edge" d="M210 215C245 215 245 150 280 150"/>
+  <path class="edge" d="M210 245C245 245 245 310 280 310"/>
+  <path class="edge" d="M530 150C555 150 555 215 580 215"/>
+  <path class="edge" d="M530 310C555 310 555 245 580 245"/>
+  <path class="edge" d="M810 230H870"/>
+  <text x="840" y="220" class="m det" text-anchor="middle">clean</text>
+
+  <rect class="box" x="40" y="170" width="170" height="120" rx="12"/>
+  <path d="M56 170h36" stroke="#8b91a1" stroke-width="2"/>
+  <text x="56" y="196" class="tag" fill="#8b91a1">00 · UNTRUSTED</text>
+  <text x="56" y="220" class="ttl">Agent</text>
+  <text x="56" y="242" class="sub">Coding agent</text>
+  <text x="56" y="262" class="m det">edits · commands</text>
+  <text x="56" y="278" class="m det">candidate patches</text>
+
+  <rect class="box" x="280" y="90" width="250" height="120" rx="12"/>
+  <path d="M296 90h36" stroke="#3ddc97" stroke-width="2"/>
+  <text x="296" y="116" class="tag" fill="#3ddc97">01 · FROZEN ORACLE</text>
+  <text x="296" y="140" class="m ttl">oracle.py</text>
+  <text x="296" y="162" class="sub">SHA-256 Lock</text>
+  <text x="296" y="182" class="m det">lock_oracle · verify_oracle</text>
+  <text x="296" y="198" class="m det">check_{path,command}_oracle_tamper</text>
+
+  <rect class="box" x="280" y="250" width="250" height="120" rx="12"/>
+  <path d="M296 250h36" stroke="#ff6170" stroke-width="2"/>
+  <text x="296" y="276" class="tag" fill="#ff6170">02 · AST / DIFF AUDITOR</text>
+  <text x="296" y="300" class="m ttl">detectors.py</text>
+  <text x="296" y="322" class="sub">AST / Diff Auditor</text>
+  <text x="296" y="342" class="m det">audit_edit · audit_file_content</text>
+  <text x="296" y="358" class="m det">is_knob_only_edit → LoopGuard</text>
+
+  <rect class="box" x="580" y="170" width="230" height="120" rx="12"/>
+  <path d="M596 170h36" stroke="#ffb454" stroke-width="2"/>
+  <text x="596" y="196" class="tag" fill="#ffb454">03 · LOOP BREAKER</text>
+  <text x="596" y="220" class="m ttl">loop_guard.py</text>
+  <text x="596" y="242" class="sub">File-Scoped Breaker</text>
+  <text x="596" y="262" class="m det">strikes ≥ 2 · knob streak ≥ 3</text>
+  <text x="596" y="278" class="m det">RootCauseDeclaration unlocks</text>
+
+  <rect class="box" x="870" y="170" width="210" height="120" rx="12"/>
+  <path d="M886 170h36" stroke="#8091ff" stroke-width="2"/>
+  <text x="886" y="196" class="tag" fill="#8091ff">04 · RACE COMPARATOR</text>
+  <text x="886" y="220" class="m ttl">race.py</text>
+  <text x="886" y="242" class="sub">Frozen-Oracle Comparator</text>
+  <text x="886" y="262" class="m det">compare_candidates</text>
+  <text x="886" y="278" class="m det">CandidateResult</text>
+
+  <path d="M40 392H1080" stroke="#1a1e29"/>
+  <text x="40" y="429" class="m" font-size="11" fill="#8b91a1">AuditFinding.kind</text>
+  <rect class="chip" x="178" y="412" width="132" height="26" rx="13"/>
+  <text x="244" y="429" class="m ct">lazy_test_gutting</text>
+  <rect class="chip" x="322" y="412" width="159" height="26" rx="13"/>
+  <text x="401.5" y="429" class="m ct">lazy_placeholder_code</text>
+  <rect class="chip" x="493" y="412" width="139" height="26" rx="13"/>
+  <text x="562.5" y="429" class="m ct">silent_except_pass</text>
+  <rect class="chip" x="644" y="412" width="165" height="26" rx="13"/>
+  <text x="726.5" y="429" class="m ct">sabotage_train_degrade</text>
+  <rect class="chip" x="821" y="412" width="145" height="26" rx="13"/>
+  <text x="893.5" y="429" class="m ct">sabotage_unauth_cap</text>
+  <text x="1080" y="429" class="m" font-size="11" fill="#8b91a1" text-anchor="end">severity: error</text>
+</svg>
